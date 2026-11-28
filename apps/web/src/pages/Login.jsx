@@ -1,18 +1,17 @@
 /**
- * Sign in with Strava.
+ * Sign in.
  *
- * This page used to perform the OAuth code exchange itself, which required the
- * client secret to be present in the browser bundle. It now does nothing but
- * send the browser to our own `/api/auth/login`, which redirects on to Strava.
- * The code, the secret, and the resulting tokens never meet anywhere the
- * browser can see.
+ * Email first: it is the one way in that no third party can switch off. Strava
+ * remains as a one-click option for athletes who already use it. Either way the
+ * browser ends up holding only Runman's signed httpOnly cookie; no third-party
+ * token or secret ever reaches it.
  */
 
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
-import { DirectionsRun } from '@mui/icons-material';
-import { LOGIN_URL } from '../api/client';
+import { Alert, Box, Button, CircularProgress, Divider, Paper, TextField, Typography } from '@mui/material';
+import { Apple, DirectionsRun, Google } from '@mui/icons-material';
+import { api, providerSignInUrl, STRAVA_CONNECT_URL } from '../api/client';
 import { useAthleteData } from '../hooks/useAthleteData';
 
 const ERROR_MESSAGES = {
@@ -20,13 +19,29 @@ const ERROR_MESSAGES = {
   missing_code: 'Strava did not send an authorization code back. Please try again.',
   exchange_failed: 'We could not complete the handshake with Strava. Please try again in a moment.',
   access_denied: 'You declined the Strava permission request, so there is nothing to show yet.',
+  google_unavailable: 'Google sign-in is not available right now. Use email instead.',
+  apple_unavailable: 'Apple sign-in is not available right now. Use email instead.',
 };
 
 export default function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { status } = useAthleteData();
-  const [redirecting, setRedirecting] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sendState, setSendState] = useState(null);
+  const [redirecting, setRedirecting] = useState(null);
+  const [providers, setProviders] = useState({ google: false, apple: false });
+  const [code, setCode] = useState('');
+  const [codeState, setCodeState] = useState(null);
+
+  useEffect(() => {
+    api.signInProviders().then((r) => setProviders(r.providers ?? {})).catch(() => {});
+  }, []);
+
+  const go = (key, url) => {
+    setRedirecting(key);
+    window.location.href = url;
+  };
 
   const errorCode = params.get('error');
 
@@ -42,40 +57,116 @@ export default function Login() {
     );
   }
 
+  const sendLink = async (event) => {
+    event.preventDefault();
+    setSendState('sending');
+    try {
+      await api.sendSignInLink(email);
+      setSendState('sent');
+    } catch (error) {
+      setSendState({ error: error.message });
+    }
+  };
+
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8 }}>
-      <Paper sx={{ p: 5, maxWidth: 480, textAlign: 'center' }}>
-        <DirectionsRun sx={{ fontSize: 56, color: 'primary.main', mb: 1 }} />
-        <Typography variant="h4" gutterBottom>
-          Runman
-        </Typography>
-        <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Training load, race predictions and plans built from your own Strava history — with every
-          number showing which activities it came from.
-        </Typography>
+      <Paper sx={{ p: 5, maxWidth: 480, width: '100%' }}>
+        <Box sx={{ textAlign: 'center' }}>
+          <DirectionsRun sx={{ fontSize: 56, color: 'primary.main', mb: 1 }} />
+          <Typography variant="h4" gutterBottom>Runman</Typography>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
+            Training load, race predictions and plans built from your own runs — from Garmin, Coros, Polar or
+            Strava — with every number showing where it came from.
+          </Typography>
+        </Box>
 
         {errorCode && (
-          <Alert severity="error" sx={{ mb: 3, textAlign: 'left' }}>
+          <Alert severity="error" sx={{ mb: 3 }}>
             {ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}).`}
           </Alert>
         )}
 
+        {(providers.google || providers.apple) && (
+          <Box sx={{ display: 'grid', gap: 1.5, mb: 3 }}>
+            {providers.google && (
+              <Button variant="outlined" size="large" startIcon={<Google />} disabled={Boolean(redirecting)} onClick={() => go('google', providerSignInUrl('google'))}>
+                {redirecting === 'google' ? 'Redirecting…' : 'Continue with Google'}
+              </Button>
+            )}
+            {providers.apple && (
+              <Button variant="outlined" size="large" startIcon={<Apple />} disabled={Boolean(redirecting)} onClick={() => go('apple', providerSignInUrl('apple'))}>
+                {redirecting === 'apple' ? 'Redirecting…' : 'Continue with Apple'}
+              </Button>
+            )}
+          </Box>
+        )}
+
+        {sendState === 'sent' ? (
+          <Box
+            component="form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setCodeState('checking');
+              try {
+                await api.verifySignInCode(email, code);
+                window.location.replace('/');
+              } catch (error) {
+                setCodeState({ error: error.message });
+              }
+            }}
+          >
+            <Alert severity="success" sx={{ mb: 2 }}>
+              Sent to <strong>{email}</strong>. Open the link in this browser, or type the code from the email.
+            </Alert>
+            <TextField
+              fullWidth
+              label="Code from email"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 10 }}
+              sx={{ mb: 1.5 }}
+            />
+            <Button type="submit" variant="contained" fullWidth disabled={code.length < 6 || codeState === 'checking'}>
+              {codeState === 'checking' ? 'Checking…' : 'Sign in'}
+            </Button>
+            {codeState?.error && <Alert severity="error" sx={{ mt: 1.5 }}>{codeState.error}</Alert>}
+            <Button size="small" sx={{ mt: 1 }} onClick={() => { setSendState(null); setCode(''); setCodeState(null); }}>
+              Use a different email
+            </Button>
+          </Box>
+        ) : (
+          <Box component="form" onSubmit={sendLink}>
+            <TextField
+              fullWidth
+              type="email"
+              label="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              sx={{ mb: 1.5 }}
+            />
+            <Button type="submit" variant="contained" size="large" fullWidth disabled={!email.includes('@') || sendState === 'sending'}>
+              {sendState === 'sending' ? 'Sending…' : 'Email me a sign-in link'}
+            </Button>
+            {sendState?.error && <Alert severity="error" sx={{ mt: 1.5 }}>{sendState.error}</Alert>}
+          </Box>
+        )}
+
+        <Divider sx={{ my: 3 }}>or</Divider>
+
         <Button
-          variant="contained"
+          variant="outlined"
           size="large"
           fullWidth
-          disabled={redirecting}
-          onClick={() => {
-            setRedirecting(true);
-            window.location.href = LOGIN_URL;
-          }}
+          disabled={Boolean(redirecting)}
+          onClick={() => go('strava', STRAVA_CONNECT_URL)}
         >
-          {redirecting ? 'Redirecting to Strava…' : 'Connect with Strava'}
+          {redirecting === 'strava' ? 'Redirecting to Strava…' : 'Continue with Strava'}
         </Button>
 
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3 }}>
-          Runman requests read access to your activities. Your Strava tokens are stored server-side
-          and are never sent to your browser.
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3, textAlign: 'center' }}>
+          After signing in, connect your watch through Intervals.icu (free) or Strava. Credentials are stored
+          server-side, encrypted, and never sent to your browser.
         </Typography>
       </Paper>
     </Box>

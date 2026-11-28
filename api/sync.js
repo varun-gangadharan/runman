@@ -1,19 +1,20 @@
 /**
- * Pull activities from Strava into Postgres.
+ * Pull activities from every connected source into Postgres.
  *
- * Incremental by default: it asks Strava only for activities newer than the last
- * one stored, which keeps a routine sync to a single API call. `?full=1` walks
- * the whole history, which is what a first connection needs.
+ * Incremental by default: each source is asked only for activities newer than
+ * the last one it supplied. `?full=1` walks the whole history, which is what a
+ * first connection needs.
+ *
+ * Sources are synced independently and reported independently. One failing
+ * source is a warning about that source, not a failed sync; only when every
+ * connected source fails does the request fail.
  */
 
-import { normalizeStravaActivities } from '@runman/core';
 import { requireSession } from './_lib/session.js';
-import { fetchActivities } from './_lib/strava.js';
-import { getSyncState, saveActivities, saveSyncState, supabase } from './_lib/supabase.js';
+import { connectedSources, syncIntervals, syncStrava } from './_lib/sources.js';
+import { countActivities, getActivities, saveSyncState } from './_lib/supabase.js';
 
-const PER_PAGE = 100;
-/** Ceiling on pages per invocation, so one sync cannot run past the function timeout. */
-const MAX_PAGES = 20;
+const RUNNERS = { strava: syncStrava, intervals: syncIntervals };
 
 export default async function handler(req, res) {
   const session = requireSession(req, res);
@@ -25,71 +26,47 @@ export default async function handler(req, res) {
 
   try {
     const full = req.query.full === '1';
-    const state = await getSyncState(session.athleteId);
+    const connected = await connectedSources(session.athleteId);
+    const sources = Object.keys(RUNNERS).filter((name) => connected[name]);
 
-    // Re-fetch the last stored day as well as everything after it: an activity
-    // uploaded late would otherwise fall in the gap between syncs. Upserts make
-    // the overlap harmless.
-    const after = !full && state?.last_activity_date
-      ? Math.floor(new Date(state.last_activity_date).getTime() / 1000) - 86400
-      : undefined;
+    if (sources.length === 0) {
+      return res.status(409).json({
+        error: 'not_connected',
+        message: 'No data source is connected. Connect Intervals.icu or Strava from your profile, or import an export.',
+      });
+    }
 
-    let page = 1;
-    let saved = 0;
-    let newest = state?.last_activity_date ?? null;
-
-    while (page <= MAX_PAGES) {
-      const raw = await fetchActivities(session.athleteId, { page, perPage: PER_PAGE, after });
-      if (!Array.isArray(raw) || raw.length === 0) break;
-
-      const activities = normalizeStravaActivities(raw);
-      saved += await saveActivities(session.athleteId, activities);
-
-      for (const activity of activities) {
-        if (!newest || activity.startDate > newest) newest = activity.startDate;
+    const results = {};
+    for (const name of sources) {
+      try {
+        results[name] = { ok: true, ...(await RUNNERS[name](session.athleteId, { full })) };
+      } catch (error) {
+        if (!error.code) console.error(`Sync from ${name} failed:`, error);
+        results[name] = { ok: false, error: error.code ?? 'server_error', message: error.message };
       }
-
-      if (raw.length < PER_PAGE) break;
-      page += 1;
     }
 
-    // Count the rows rather than accumulating. Upserts are idempotent, so adding
-    // `saved` to the previous total double-counts everything an overlapping
-    // re-sync touched — a real history of 696 activities had drifted to 1398.
-    const { count } = await supabase()
-      .from('activities')
-      .select('*', { count: 'exact', head: true })
-      .eq('athlete_id', session.athleteId);
-
+    // Count canonical rows rather than accumulating: upserts are idempotent and
+    // duplicates across sources are stored but not counted.
+    const [count, [newest]] = await Promise.all([
+      countActivities(session.athleteId),
+      getActivities(session.athleteId, { limit: 1 }),
+    ]);
     await saveSyncState(session.athleteId, {
-      lastActivityDate: newest,
-      activityCount: count ?? saved,
+      lastActivityDate: newest?.start_date ?? null,
+      activityCount: count,
     });
 
-    res.json({
-      ok: true,
-      synced: saved,
-      pagesFetched: page,
-      mode: full ? 'full' : 'incremental',
-      reachedPageLimit: page > MAX_PAGES,
-      lastActivityDate: newest,
-    });
-  } catch (error) {
-    // Conditions the athlete (or the operator) can actually do something about
-    // get their own status and their own message. Everything else is a 500.
-    const known = {
-      rate_limited: 429,
-      not_connected: 409,
-      reauthorize_required: 401,
-      insufficient_scope: 403,
-      // 503: nothing is wrong with this request, and retrying will not help
-      // until the Strava application is reactivated.
-      application_inactive: 503,
-    };
-    const status = known[error.code];
-    if (status) {
-      return res.status(status).json({ error: error.code, message: error.message });
+    const failures = Object.values(results).filter((r) => !r.ok);
+    if (failures.length === sources.length) {
+      return res.status(502).json({
+        error: failures.length === 1 ? failures[0].error : 'all_sources_failed',
+        message: failures.map((f) => f.message).join(' '),
+        results,
+      });
     }
+    res.json({ ok: true, mode: full ? 'full' : 'incremental', results, activityCount: count });
+  } catch (error) {
     console.error('Sync failed:', error);
     res.status(500).json({ error: 'server_error', message: error.message });
   }

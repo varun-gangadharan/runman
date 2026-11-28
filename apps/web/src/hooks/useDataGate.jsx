@@ -18,11 +18,8 @@
  * asking callers to remember.
  */
 
-import { useState } from 'react';
 import {
-  Alert,
   Box,
-  Button,
   Card,
   CardContent,
   Chip,
@@ -32,6 +29,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Navigate } from 'react-router-dom';
+import Connections from '../components/Connections';
 import ImportExport from '../components/ImportExport';
 import { useAthleteData } from './useAthleteData';
 
@@ -44,9 +42,7 @@ import { useAthleteData } from './useAthleteData';
  */
 export function useDataGate(options = {}) {
   const requireActivities = options.requireActivities ?? true;
-  const { status, activities, sync } = useAthleteData();
-  const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState(null);
+  const { status, activities } = useAthleteData();
 
   if (status === 'loading') {
     return (
@@ -74,72 +70,36 @@ export function useDataGate(options = {}) {
 
   if (requireActivities && activities.length === 0) {
     return (
-      <Box sx={{ maxWidth: 760, mx: 'auto', mt: 4 }}>
+      <Box sx={{ maxWidth: 820, mx: 'auto', mt: 4 }}>
         <Typography variant="h5" gutterBottom>
           Let&apos;s get your training history in
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Everything Runman shows is computed from your stored activities, so there is nothing to
-          display yet. There are two ways in, and they produce identical results — pick whichever
-          matches your Strava account.
+          Everything Runman shows is computed from your own runs, so there is nothing to display yet.
+          Connect a source and your history syncs in; runs that arrive from more than one source are
+          counted once.
         </Typography>
 
-        {error && (
-          <Alert
-            severity={error.code === 'application_inactive' ? 'warning' : 'error'}
-            sx={{ mb: 3 }}
-          >
-            {error.message}
-          </Alert>
-        )}
-
         <Grid container spacing={2}>
-          <Grid item xs={12} md={6}>
+          <Grid item xs={12} md={7}>
             <Card sx={{ height: '100%' }}>
               <CardContent>
-                <Typography variant="h6" gutterBottom>
-                  Import an export
-                </Typography>
-                <Chip size="small" label="Works on any account" color="success" sx={{ mb: 1.5 }} />
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Strava lets every athlete download their full history for free, no subscription
-                  needed. Request the archive, then upload the <code>activities.csv</code> from it.
-                </Typography>
-                <ImportExport compact />
+                <Typography variant="h6" gutterBottom>Connect a source</Typography>
+                <Chip size="small" label="Syncs automatically" color="success" sx={{ mb: 2 }} />
+                <Connections compact />
               </CardContent>
             </Card>
           </Grid>
-
-          <Grid item xs={12} md={6}>
+          <Grid item xs={12} md={5}>
             <Card sx={{ height: '100%' }}>
               <CardContent>
-                <Typography variant="h6" gutterBottom>
-                  Sync over the API
-                </Typography>
-                <Chip size="small" label="Needs a Strava subscription" sx={{ mb: 1.5 }} />
+                <Typography variant="h6" gutterBottom>Or import a Strava export</Typography>
+                <Chip size="small" label="Works on any account" sx={{ mb: 1.5 }} />
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Pulls straight from Strava and stays up to date incrementally afterwards. Strava
-                  restricts API access to subscribers, so this returns an error on a free account.
+                  Strava lets every athlete download their full history for free. Request the archive,
+                  then upload the <code>activities.csv</code> from it.
                 </Typography>
-                <Button
-                  variant="outlined"
-                  // Retrying an inactive Strava application produces the same 403
-                  // every time, so stop offering an action that cannot succeed.
-                  disabled={syncing || error?.code === 'application_inactive'}
-                  onClick={async () => {
-                    setSyncing(true);
-                    setError(null);
-                    try {
-                      await sync(true);
-                    } catch (syncError) {
-                      setError({ message: syncError.message, code: syncError.code });
-                    } finally {
-                      setSyncing(false);
-                    }
-                  }}
-                >
-                  {syncing ? 'Syncing from Strava…' : 'Try syncing from Strava'}
-                </Button>
+                <ImportExport compact />
               </CardContent>
             </Card>
           </Grid>

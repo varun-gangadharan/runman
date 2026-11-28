@@ -17,7 +17,7 @@
  */
 
 import { requireSession } from './_lib/session.js';
-import { saveActivities, saveSyncState, supabase } from './_lib/supabase.js';
+import { countActivities, saveActivities, saveSyncState } from './_lib/supabase.js';
 
 /** Kept below the serverless body limit with room to spare. */
 const MAX_BATCH = 500;
@@ -115,15 +115,15 @@ export default async function handler(req, res) {
       else rejected.push({ id: candidate?.id ?? null, reason: result.reason });
     }
 
-    const saved = await saveActivities(session.athleteId, valid);
+    const { saved, duplicates } = await saveActivities(session.athleteId, valid, {
+      // A Strava export is Strava data; anything else uploaded as a file is a generic import.
+      source: body.source === 'import' ? 'import' : 'strava',
+    });
 
     // Only the final batch settles the sync state, so a multi-batch import does
     // not report a partial count as the total.
     if (body.final === true) {
-      const { count } = await supabase()
-        .from('activities')
-        .select('*', { count: 'exact', head: true })
-        .eq('athlete_id', session.athleteId);
+      const count = await countActivities(session.athleteId);
 
       const newest = valid.reduce(
         (latest, activity) => (!latest || activity.startDate > latest ? activity.startDate : latest),
@@ -135,7 +135,7 @@ export default async function handler(req, res) {
       });
     }
 
-    res.json({ ok: true, saved, rejected });
+    res.json({ ok: true, saved, duplicates, rejected });
   } catch (error) {
     console.error('Import failed:', error);
     res.status(500).json({ error: 'server_error', message: error.message });

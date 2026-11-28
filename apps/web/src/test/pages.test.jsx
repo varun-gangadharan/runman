@@ -23,6 +23,7 @@ import Records from '../pages/Records';
 import Activities from '../pages/Activities';
 import TrainingPlan from '../pages/TrainingPlan';
 import Profile from '../pages/Profile';
+import Login from '../pages/Login';
 
 beforeEach(() => {
   stubApi();
@@ -93,12 +94,12 @@ describe('the gate still gates when it should', () => {
     renderPage(<Dashboard />);
     expect(await screen.findByText(/Let.s get your training history in/)).toBeInTheDocument();
 
-    // Both ingestion paths must be offered, and which one works on a free
-    // account must be obvious without reading documentation.
-    expect(screen.getByText('Import an export')).toBeInTheDocument();
-    expect(screen.getByText('Sync over the API')).toBeInTheDocument();
+    // A source that keeps syncing must be offered first, and connecting it
+    // must be possible right here — a Garmin runner should not need Strava.
+    expect(screen.getByText('Connect a source')).toBeInTheDocument();
+    expect(screen.getByText(/via Intervals\.icu/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Intervals.icu API key')).toBeInTheDocument();
     expect(screen.getByText('Works on any account')).toBeInTheDocument();
-    expect(screen.getByText('Needs a Strava subscription')).toBeInTheDocument();
 
     // The importer has to be usable right there, not one navigation away.
     expect(screen.getByText('Choose activities.csv')).toBeInTheDocument();
@@ -108,7 +109,15 @@ describe('the gate still gates when it should', () => {
     stubApi({ activities: [] });
     renderPage(<Profile />);
     expect(await screen.findByText('Import from a Strava export')).toBeInTheDocument();
+    expect(screen.getByText('Data sources')).toBeInTheDocument();
     expect(screen.queryByText(/Let.s get your training history in/)).toBeNull();
+  });
+
+  test('a connected Intervals.icu source shows as connected, not as a form', async () => {
+    stubApi({ connections: { strava: { connected: false }, intervals: { connected: true, name: 'Test Runner', status: 'active' } } });
+    renderPage(<Profile />);
+    expect(await screen.findByText(/Linked to Test Runner/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Intervals.icu API key')).toBeNull();
   });
 
   test('a signed-out visitor is redirected rather than shown an empty page', async () => {
@@ -117,6 +126,15 @@ describe('the gate still gates when it should', () => {
     // The redirect renders nothing here; the point is that it does not sit on a
     // blank authenticated page pretending the athlete has no data.
     await waitFor(() => expect(screen.queryByText('Training status')).toBeNull());
+  });
+});
+
+describe('sign-in', () => {
+  test('offers email first and Strava second, so Strava is never the only way in', async () => {
+    stubApi({ unauthenticated: true });
+    renderPage(<Login />);
+    expect(await screen.findByText('Email me a sign-in link')).toBeInTheDocument();
+    expect(screen.getByText('Continue with Strava')).toBeInTheDocument();
   });
 });
 
