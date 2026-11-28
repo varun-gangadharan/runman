@@ -11,7 +11,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, test } from 'node:test';
 
-import { validateActivity } from './import.js';
+import { validateActivity } from '../import.js';
 
 const valid = {
   id: 'export-123',

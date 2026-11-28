@@ -77,6 +77,7 @@ export function stubApi(options = {}) {
       return jsonResponse({
         athlete: options.athlete ?? ATHLETE,
         sync: { lastSyncedAt: new Date().toISOString(), lastActivityDate: null, activityCount: activities.length },
+        connections: options.connections ?? { strava: { connected: true }, intervals: { connected: false } },
       });
     }
     if (path.includes('/api/activities')) {

@@ -20,3 +20,5 @@ export * from './trainingPlan.ts';
 export * from './status.ts';
 export * from './strava.ts';
 export * from './stravaExport.ts';
+export * from './intervals.ts';
+export * from './dedup.ts';

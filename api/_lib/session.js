@@ -92,7 +92,7 @@ export function clearSessionCookie() {
 export function requireSession(req, res) {
   const session = readSession(req);
   if (!session) {
-    res.status(401).json({ error: 'not_authenticated', message: 'Sign in with Strava first.' });
+    res.status(401).json({ error: 'not_authenticated', message: 'Sign in first.' });
     return null;
   }
   return session;

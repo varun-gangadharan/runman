@@ -11,6 +11,7 @@ import Records from './pages/Records';
 import TrainingPlan from './pages/TrainingPlan';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
+import AuthEmail from './pages/AuthEmail';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
                 <Route path="/training" element={<TrainingPlan />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/login" element={<Login />} />
+                <Route path="/auth/email" element={<AuthEmail />} />
               </Routes>
             </Box>
           </Box>

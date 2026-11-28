@@ -32,6 +32,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { chart } from '../theme/tokens';
 import {
   DEFAULT_RIEGEL_EXPONENT,
   findBestEfforts,
@@ -144,7 +145,7 @@ export default function Records() {
 
                   <ResponsiveContainer width="100%" height={260}>
                     <ComposedChart data={curve}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+                      <CartesianGrid strokeDasharray="3 6" stroke={chart.grid} vertical={false} />
                       <XAxis
                         dataKey="distanceKm"
                         type="number"
@@ -155,18 +156,18 @@ export default function Records() {
                       />
                       <YAxis tick={{ fontSize: 11 }} tickFormatter={(value) => `${Math.round(value)}m`} />
                       <Tooltip
-                        contentStyle={{ background: '#1E1E1E', border: '1px solid #333' }}
+                        {...chart.tooltip}
                         formatter={(value) => formatDuration(value * 60)}
                         labelFormatter={(value) => `${Number(value).toFixed(1)} km`}
                       />
-                      <Line type="monotone" dataKey="fitted" name="Fitted curve" stroke="#4CAF50" dot={false} strokeWidth={2} />
+                      <Line type="monotone" dataKey="fitted" name="Fitted curve" stroke={chart.fitted} dot={false} strokeWidth={2} />
                       <Scatter
                         name="Your efforts"
                         data={fit.efforts.map((effort) => ({
                           distanceKm: effort.actualDistanceMeters / 1000,
                           fitted: effort.timeSeconds / 60,
                         }))}
-                        fill="#FF5722"
+                        fill={chart.points}
                       />
                     </ComposedChart>
                   </ResponsiveContainer>

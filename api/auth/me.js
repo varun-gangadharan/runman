@@ -1,16 +1,18 @@
-/** The signed-in athlete's profile, or 401. Never returns Strava tokens. */
+/** The signed-in athlete's profile and linked sources, or 401. Never returns credentials. */
 
 import { requireSession } from '../_lib/session.js';
-import { getAthlete, getSyncState } from '../_lib/supabase.js';
+import { getAthlete, getSyncState, getTokens, listConnections } from '../_lib/supabase.js';
 
 export default async function handler(req, res) {
   const session = requireSession(req, res);
   if (!session) return;
 
   try {
-    const [athlete, sync] = await Promise.all([
+    const [athlete, sync, stravaTokens, connections] = await Promise.all([
       getAthlete(session.athleteId),
       getSyncState(session.athleteId),
+      getTokens(session.athleteId),
+      listConnections(session.athleteId),
     ]);
 
     if (!athlete) {
@@ -28,6 +30,17 @@ export default async function handler(req, res) {
         maxHeartRate: athlete.max_heart_rate,
         restingHeartRate: athlete.resting_heart_rate,
         birthYear: athlete.birth_year,
+        email: athlete.email,
+      },
+      // Which sources are linked and their health. Credentials never leave the server.
+      connections: {
+        strava: { connected: Boolean(stravaTokens) },
+        intervals: (() => {
+          const c = connections.find((x) => x.provider === 'intervals');
+          return c
+            ? { connected: true, name: c.external_name, externalId: c.external_id, status: c.status, lastError: c.last_error, lastSyncedAt: c.last_synced_at }
+            : { connected: false };
+        })(),
       },
       sync: sync
         ? { lastSyncedAt: sync.last_synced_at, lastActivityDate: sync.last_activity_date, activityCount: sync.activity_count }

@@ -9,8 +9,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../_lib/env.js';
 import { exchangeCode } from '../_lib/strava.js';
-import { saveAthlete, saveTokens } from '../_lib/supabase.js';
-import { cookieAttributes, sessionCookie } from '../_lib/session.js';
+import { createAthlete, findAthleteIdBy, saveStravaProfile, saveTokens } from '../_lib/supabase.js';
+import { cookieAttributes, readSession, sessionCookie } from '../_lib/session.js';
 
 /** @param {string | undefined} state */
 function stateIsValid(state, cookieState) {
@@ -46,18 +46,38 @@ export default async function handler(req, res) {
     }
 
     const tokens = await exchangeCode(String(code));
-    const athleteId = String(tokens.athlete.id);
+    const stravaId = String(tokens.athlete.id);
 
-    await saveAthlete(tokens.athlete);
+    // Strava is a source linked to a Runman account, not the account itself.
+    // Signed in already (e.g. by email): link Strava to that account. Not signed
+    // in: Strava is acting as the login, so find or create its account. New
+    // Strava-first accounts keep the Strava id as their id, matching every
+    // account created before email sign-in existed.
+    const current = readSession(req);
+    const linkedTo = await findAthleteIdBy('strava_athlete_id', stravaId);
+    let athleteId;
+
+    if (current) {
+      if (linkedTo && linkedTo !== current.athleteId) {
+        // Merging two accounts' histories is not something to do implicitly.
+        return res.redirect(302, '/profile?error=strava_linked_elsewhere');
+      }
+      athleteId = current.athleteId;
+    } else if (linkedTo) {
+      athleteId = linkedTo;
+    } else {
+      athleteId = stravaId;
+      await createAthlete({ id: athleteId, stravaAthleteId: stravaId });
+    }
+
+    await saveStravaProfile(athleteId, tokens.athlete);
     await saveTokens(athleteId, tokens);
 
     res.setHeader('Set-Cookie', [
       sessionCookie({ athleteId }),
       `runman_oauth_state=; ${cookieAttributes({ maxAgeSeconds: 0 })}`,
     ]);
-    // First sign-in has no activities stored yet, so land on the page that
-    // offers to pull them in.
-    res.redirect(302, '/dashboard?connected=1');
+    res.redirect(302, current ? '/profile?connected=strava' : '/dashboard?connected=1');
   } catch (error) {
     console.error('OAuth callback failed:', error);
     res.redirect(302, '/login?error=exchange_failed');

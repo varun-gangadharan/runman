@@ -22,6 +22,7 @@ export function AthleteDataProvider({ children }) {
     status: 'loading',
     athlete: null,
     sync: null,
+    connections: null,
     activities: [],
     error: null,
   });
@@ -30,13 +31,13 @@ export function AthleteDataProvider({ children }) {
     try {
       const me = await api.me();
       const { activities } = await api.activities({ days: HISTORY_DAYS });
-      setState({ status: 'ready', athlete: me.athlete, sync: me.sync, activities, error: null });
+      setState({ status: 'ready', athlete: me.athlete, sync: me.sync, connections: me.connections ?? null, activities, error: null });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        setState({ status: 'unauthenticated', athlete: null, sync: null, activities: [], error: null });
+        setState({ status: 'unauthenticated', athlete: null, sync: null, connections: null, activities: [], error: null });
         return;
       }
-      setState({ status: 'error', athlete: null, sync: null, activities: [], error });
+      setState({ status: 'error', athlete: null, sync: null, connections: null, activities: [], error });
     }
   }, []);
 

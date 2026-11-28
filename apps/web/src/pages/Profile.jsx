@@ -33,11 +33,14 @@ import { useAthleteData } from '../hooks/useAthleteData';
 import { useSettings } from '../context/SettingsContext';
 import { useDataGate } from '../hooks/useDataGate';
 import ImportExport from '../components/ImportExport';
+import Connections from '../components/Connections';
+import { useSearchParams } from 'react-router-dom';
 import { Explanation } from '../components/Provenance';
 
 export default function Profile() {
   const { status, athlete, activities, profile, reload } = useAthleteData();
   const { units, setUnits } = useSettings();
+  const [params] = useSearchParams();
 
   const [form, setForm] = useState({ maxHeartRate: '', restingHeartRate: '', birthYear: '' });
   const [saving, setSaving] = useState(false);
@@ -205,6 +208,18 @@ export default function Profile() {
               )}
             </CardContent>
           </Card>
+        </Grid>
+
+        <Grid item xs={12}>
+          {params.get('connected') === 'strava' && <Alert severity="success" sx={{ mb: 2 }}>Strava linked to your account.</Alert>}
+          {params.get('connected') === 'email' && <Alert severity="success" sx={{ mb: 2 }}>Email added — you can now sign in without Strava.</Alert>}
+          {params.get('error') === 'strava_linked_elsewhere' && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              That Strava account already belongs to a different Runman account. Sign in with Strava to use it,
+              and add your email there instead.
+            </Alert>
+          )}
+          <Connections />
         </Grid>
 
         <Grid item xs={12}>
