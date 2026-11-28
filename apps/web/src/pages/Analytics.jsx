@@ -31,6 +31,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { chart } from '../theme/tokens';
 import { classifyActivity, computeLoadSeries, heartRateZones, weeklyVolume } from '@runman/core';
 import { useAthleteData } from '../hooks/useAthleteData';
 import { useSettings } from '../context/SettingsContext';
@@ -116,15 +117,15 @@ export default function Analytics() {
                     <AreaChart data={load.series}>
                       <defs>
                         <linearGradient id="ctlFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#4CAF50" stopOpacity={0.35} />
-                          <stop offset="100%" stopColor="#4CAF50" stopOpacity={0} />
+                          <stop offset="0%" stopColor={chart.fitness} stopOpacity={0.35} />
+                          <stop offset="100%" stopColor={chart.fitness} stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+                      <CartesianGrid strokeDasharray="3 6" stroke={chart.grid} vertical={false} />
                       <XAxis dataKey="date" tick={{ fontSize: 11 }} minTickGap={30} />
                       <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip
-                        contentStyle={{ background: '#1E1E1E', border: '1px solid #333' }}
+                        {...chart.tooltip}
                         labelFormatter={(date) => new Date(date).toDateString()}
                       />
                       <Legend />
@@ -132,12 +133,12 @@ export default function Analytics() {
                         type="monotone"
                         dataKey="ctl"
                         name="Fitness (CTL)"
-                        stroke="#4CAF50"
+                        stroke={chart.fitness}
                         fill="url(#ctlFill)"
                         strokeWidth={2}
                       />
-                      <Line type="monotone" dataKey="atl" name="Fatigue (ATL)" stroke="#FF5722" dot={false} strokeWidth={2} />
-                      <Bar dataKey="load" name="Daily load" fill="#2196F3" opacity={0.4} />
+                      <Line type="monotone" dataKey="atl" name="Fatigue (ATL)" stroke={chart.fatigue} dot={false} strokeWidth={2} />
+                      <Bar dataKey="load" name="Daily load" fill={chart.load} opacity={0.35} radius={[3, 3, 0, 0]} />
                     </AreaChart>
                   </ResponsiveContainer>
                   <Explanation>{load.explanation}</Explanation>
@@ -157,11 +158,11 @@ export default function Analytics() {
               </Typography>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={weeklyChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+                  <CartesianGrid strokeDasharray="3 6" stroke={chart.grid} vertical={false} />
                   <XAxis dataKey="week" tick={{ fontSize: 11 }} minTickGap={20} />
                   <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: '#1E1E1E', border: '1px solid #333' }} />
-                  <Bar dataKey="distance" name={`Distance (${getDistanceUnit()})`} fill="#FF5722" />
+                  <Tooltip {...chart.tooltip} />
+                  <Bar dataKey="distance" name={`Distance (${getDistanceUnit()})`} fill={chart.volume} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
               <Explanation>
@@ -184,14 +185,14 @@ export default function Analytics() {
                 <>
                   <ResponsiveContainer width="100%" height={280}>
                     <BarChart data={zoneDistribution} layout="vertical" margin={{ left: 30 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#333" />
+                      <CartesianGrid strokeDasharray="3 6" stroke={chart.grid} vertical={false} />
                       <XAxis type="number" tick={{ fontSize: 11 }} />
                       <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={110} />
                       <Tooltip
-                        contentStyle={{ background: '#1E1E1E', border: '1px solid #333' }}
+                        {...chart.tooltip}
                         formatter={(value, _name, entry) => [`${value} activities`, entry.payload.range]}
                       />
-                      <Bar dataKey="activities" fill="#2196F3" />
+                      <Bar dataKey="activities" fill={chart.count} radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                   <Explanation>{zones.explanation}</Explanation>
