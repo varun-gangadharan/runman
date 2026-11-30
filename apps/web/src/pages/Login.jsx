@@ -33,6 +33,15 @@ export default function Login() {
   const [providers, setProviders] = useState({ google: false, apple: false });
   const [code, setCode] = useState('');
   const [codeState, setCodeState] = useState(null);
+  // Seconds until "resend" is allowed again. Supabase's sender allows only a
+  // few emails an hour, so every impatient retry spends that budget.
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   useEffect(() => {
     api.signInProviders().then((r) => setProviders(r.providers ?? {})).catch(() => {});
@@ -58,14 +67,21 @@ export default function Login() {
   }
 
   const sendLink = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     setSendState('sending');
     try {
       await api.sendSignInLink(email);
       setSendState('sent');
+      setCooldown(60);
     } catch (error) {
-      setSendState({ error: error.message });
+      setSendState({ error: error.message, rateLimited: error.code === 'rate_limited' });
     }
+  };
+
+  /** Jump straight to code entry, for an email that is already in the inbox. */
+  const enterExistingCode = () => {
+    setSendState('have-code');
+    setCodeState(null);
   };
 
   return (
@@ -101,7 +117,7 @@ export default function Login() {
           </Box>
         )}
 
-        {sendState === 'sent' ? (
+        {sendState === 'sent' || sendState === 'have-code' ? (
           <Box
             component="form"
             onSubmit={async (event) => {
@@ -115,9 +131,26 @@ export default function Login() {
               }
             }}
           >
-            <Alert severity="success" sx={{ mb: 2 }}>
-              Sent to <strong>{email}</strong>. Open the link in this browser, or type the code from the email.
-            </Alert>
+            {sendState === 'sent' ? (
+              <Alert severity="success" sx={{ mb: 2 }}>
+                Sent to <strong>{email}</strong>. Open the link in this browser, or type the code from the email.
+              </Alert>
+            ) : (
+              <Typography variant="body2" sx={{ mb: 2 }}>
+                Enter the code from the most recent sign-in email sent to <strong>{email || 'your address'}</strong>.
+              </Typography>
+            )}
+            {sendState === 'have-code' && (
+              <TextField
+                fullWidth
+                type="email"
+                label="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                sx={{ mb: 1.5 }}
+              />
+            )}
             <TextField
               fullWidth
               label="Code from email"
@@ -130,9 +163,16 @@ export default function Login() {
               {codeState === 'checking' ? 'Checking…' : 'Sign in'}
             </Button>
             {codeState?.error && <Alert severity="error" sx={{ mt: 1.5 }}>{codeState.error}</Alert>}
-            <Button size="small" sx={{ mt: 1 }} onClick={() => { setSendState(null); setCode(''); setCodeState(null); }}>
-              Use a different email
-            </Button>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
+              <Button size="small" onClick={() => { setSendState(null); setCode(''); setCodeState(null); }}>
+                Use a different email
+              </Button>
+              {sendState === 'sent' && (
+                <Button size="small" disabled={cooldown > 0} onClick={() => sendLink()}>
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend email'}
+                </Button>
+              )}
+            </Box>
           </Box>
         ) : (
           <Box component="form" onSubmit={sendLink}>
@@ -148,7 +188,16 @@ export default function Login() {
             <Button type="submit" variant="contained" size="large" fullWidth disabled={!email.includes('@') || sendState === 'sending'}>
               {sendState === 'sending' ? 'Sending…' : 'Email me a sign-in link'}
             </Button>
-            {sendState?.error && <Alert severity="error" sx={{ mt: 1.5 }}>{sendState.error}</Alert>}
+            {sendState?.error && (
+              <Alert severity={sendState.rateLimited ? 'warning' : 'error'} sx={{ mt: 1.5 }}>
+                {sendState.rateLimited
+                  ? 'Too many sign-in emails were sent recently, so no new one went out. If an earlier email arrived, use its code below; otherwise try again in a little while.'
+                  : sendState.error}
+              </Alert>
+            )}
+            <Button size="small" sx={{ mt: 1 }} onClick={enterExistingCode}>
+              I already have a code
+            </Button>
           </Box>
         )}
 

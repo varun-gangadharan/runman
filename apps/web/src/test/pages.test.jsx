@@ -136,6 +136,13 @@ describe('sign-in', () => {
     expect(await screen.findByText('Email me a sign-in link')).toBeInTheDocument();
     expect(screen.getByText('Continue with Strava')).toBeInTheDocument();
   });
+
+  test('offers code entry without sending another email, for when the link or the send limit fails', async () => {
+    stubApi({ unauthenticated: true });
+    renderPage(<Login />);
+    (await screen.findByText('I already have a code')).click();
+    expect(await screen.findByLabelText('Code from email')).toBeInTheDocument();
+  });
 });
 
 describe('data volume does not change whether content renders', () => {
