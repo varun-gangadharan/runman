@@ -16,3 +16,5 @@ npm-debug.log*
 
 # Created inside the submodule checkout when RunCoach installs the core.
 packages/core/package-lock.json
+.vercel
+.env*

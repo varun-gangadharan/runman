@@ -1,0 +1,12 @@
+# Never upload local secrets or tooling with a CLI deploy. Production env
+# comes from the Vercel project settings, not from files.
+.env*
+!.env.example
+.vercel
+.claude
+node_modules
+apps/web/node_modules
+packages/core/node_modules
+apps/web/build
+packages/core/dist
+.git
